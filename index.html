@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>99 Nights in the Forest</title>
+    <style>
+      body { margin: 0; overflow: hidden; background: #000; }
+      canvas { display: block; }
+
+      /* Inventory bar styling */
+      #inventory {
+        position: absolute;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 10px;
+      }
+      .slot {
+        width: 60px;
+        height: 60px;
+        border: 2px solid white;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .slot.selected {
+        border: 2px solid yellow;
+      }
+      .slot img {
+        max-width: 100%;
+        max-height: 100%;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="inventory">
+      <div class="slot selected"><!-- empty hand --></div>
+      <div class="slot"><img src="https://i.imgur.com/J5qX8Vj.png" /></div> <!-- axe placeholder -->
+      <div class="slot"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/... (your sack base64 here) ..." /></div>
+    </div>
+    <script type="module">
+      import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+      import { PointerLockControls } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/PointerLockControls.js";
+
+      let scene, camera, renderer, controls;
+      let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+      let velocity = new THREE.Vector3();
+      let prevTime = performance.now();
+
+      let inventoryIndex = 0;
+      let heldItem = null;
+
+      init();
+      animate();
+
+      function init() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb);
+
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+        renderer = new THREE.WebGLRenderer();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Floor
+        const floorGeometry = new THREE.PlaneGeometry(200, 200);
+        const floorMaterial = new THREE.MeshPhongMaterial({ color: 0x228b22 });
+        const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+        floor.rotation.x = -Math.PI / 2;
+        scene.add(floor);
+
+        // Campfire placeholder
+        const fireGeo = new THREE.ConeGeometry(1, 2, 8);
+        const fireMat = new THREE.MeshPhongMaterial({ color: 0xff4500 });
+        const campfire = new THREE.Mesh(fireGeo, fireMat);
+        campfire.position.set(0, 1, -5);
+        scene.add(campfire);
+
+        // Lighting
+        const light = new THREE.DirectionalLight(0xffffff, 1);
+        light.position.set(5, 10, 5);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0x404040));
+
+        // Controls
+        controls = new PointerLockControls(camera, renderer.domElement);
+        document.addEventListener("click", () => controls.lock());
+
+        const onKeyDown = function (event) {
+          switch (event.code) {
+            case "ArrowUp":
+            case "KeyW":
+              moveForward = true;
+              break;
+            case "ArrowLeft":
+            case "KeyA":
+              moveLeft = true;
+              break;
+            case "ArrowDown":
+            case "KeyS":
+              moveBackward = true;
+              break;
+            case "ArrowRight":
+            case "KeyD":
+              moveRight = true;
+              break;
+            case "Digit1":
+              setInventory(0);
+              break;
+            case "Digit2":
+              setInventory(1);
+              break;
+            case "Digit3":
+              setInventory(2);
+              break;
+          }
+        };
+
+        const onKeyUp = function (event) {
+          switch (event.code) {
+            case "ArrowUp":
+            case "KeyW":
+              moveForward = false;
+              break;
+            case "ArrowLeft":
+            case "KeyA":
+              moveLeft = false;
+              break;
+            case "ArrowDown":
+            case "KeyS":
+              moveBackward = false;
+              break;
+            case "ArrowRight":
+            case "KeyD":
+              moveRight = false;
+              break;
+          }
+        };
+
+        document.addEventListener("keydown", onKeyDown);
+        document.addEventListener("keyup", onKeyUp);
+
+        // Default hand item (nothing)
+        setInventory(0);
+
+        window.addEventListener("resize", () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      function setInventory(index) {
+        inventoryIndex = index;
+
+        // Update UI
+        document.querySelectorAll(".slot").forEach((slot, i) => {
+          slot.classList.toggle("selected", i === index);
+        });
+
+        // Remove previous held item
+        if (heldItem) {
+          camera.remove(heldItem);
+          heldItem = null;
+        }
+
+        if (index === 1) {
+          // Axe
+          const tex = new THREE.TextureLoader().load("https://i.imgur.com/J5qX8Vj.png");
+          const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+          const geo = new THREE.PlaneGeometry(1, 1);
+          heldItem = new THREE.Mesh(geo, mat);
+          heldItem.position.set(0.5, -0.5, -1);
+          heldItem.rotation.set(-0.3, -0.5, 0.2); // Tilt like Roblox/Minecraft
+          camera.add(heldItem);
+        } else if (index === 2) {
+          // Sack
+          const tex = new THREE.TextureLoader().load(
+            "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/... (your sack base64 here) ..."
+          );
+          const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+          const geo = new THREE.PlaneGeometry(1, 1);
+          heldItem = new THREE.Mesh(geo, mat);
+          heldItem.position.set(0.5, -0.5, -1);
+          heldItem.rotation.set(-0.3, -0.5, 0.2);
+          camera.add(heldItem);
+        }
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        const time = performance.now();
+        const delta = (time - prevTime) / 1000;
+
+        velocity.x -= velocity.x * 10.0 * delta;
+        velocity.z -= velocity.z * 10.0 * delta;
+
+        const speed = 10.0;
+
+        if (moveForward) velocity.z -= speed * delta;
+        if (moveBackward) velocity.z += speed * delta;
+        if (moveLeft) velocity.x -= speed * delta;
+        if (moveRight) velocity.x += speed * delta;
+
+        controls.moveRight(-velocity.x * delta);
+        controls.moveForward(-velocity.z * delta);
+
+        prevTime = time;
+
+        renderer.render(scene, camera);
+      }
+    </script>
+  </body>
+</html>
